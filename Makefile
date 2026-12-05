@@ -12,6 +12,6 @@ else
  SHARED=-shared -fPIC
 endif
 all: $(TARGET)
-$(TARGET): src/main.cpp ../src/Video_Plugin_API.h
+$(TARGET): src/main.cpp $(wildcard src/*.h) ../src/Video_Plugin_API.h
 	$(CXX) -std=c++17 -Wall -Wextra $(CPPFLAGS) $(SHARED) src/main.cpp -o $@ $(LIBS)
 .PHONY: all

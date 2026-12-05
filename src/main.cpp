@@ -37,6 +37,7 @@ std::map<std::string,std::unique_ptr<Clip>> Clips;
 Clip &Current(){auto i=Clips.find(Selected);if(i==Clips.end()) throw std::runtime_error("No video selected");return *i->second;}
 std::string Failure(int code){char text[AV_ERROR_MAX_STRING_SIZE];av_strerror(code,text,sizeof(text));return text;}
 void Check(int code,const char *what){if(code<0) throw std::runtime_error(std::string(what)+": "+Failure(code));}
+#include "Recording.h"
 AVCodecContext *Decoder(AVFormatContext *f,int stream) {
     const auto *codec=avcodec_find_decoder(f->streams[stream]->codecpar->codec_id);
     if(!codec) throw std::runtime_error("No decoder for this stream");
@@ -123,7 +124,7 @@ void Pump(Clip &c) {
 }
 }
 extern "C" void Constructor(){avformat_network_init();av_log_set_level(AV_LOG_ERROR);}
-extern "C" void Destructor(){Clips.clear();Selected.clear();avformat_network_deinit();}
+extern "C" void Destructor(){Recorder.reset();Clips.clear();Selected.clear();avformat_network_deinit();}
 extern "C" void Debug(bool value){Logging=value;av_log_set_level(value?AV_LOG_INFO:AV_LOG_ERROR);}
 extern "C" void Set_Paths(std::string root){Root=std::move(root);}
 extern "C" bool Load(std::string name,std::string file) {
@@ -167,3 +168,19 @@ extern "C" bool Get_Frame(std::string name,Video_Frame *out){auto it=Clips.find(
     auto &c=*it->second;*out={1,c.Current.W,c.Current.H,c.Current.W*4,c.Current.Pixels.data(),c.Serial,c.Current.Time};return true;}
 extern "C" bool Get_Audio(std::string name,Video_PCM *out){auto it=Clips.find(name);if(!out || out->Version!=1 || it==Clips.end() || it->second->Sounds.empty())return false;
     auto &c=*it->second;c.Delivered=std::move(c.Sounds.front());c.Sounds.pop_front();*out={1,48000,2,int(c.Delivered.Samples.size()/2),c.Delivered.Samples.data(),c.Delivered.Time};return true;}
+
+// Optional recording exports; playback-only plugins remain compatible.
+extern "C" bool Record_Start(const char *file,int width,int height,int fps){
+    try{if(Recorder)throw std::runtime_error("Recording already active");if(!file||!*file)throw std::runtime_error("Missing output file");
+        auto next=std::make_unique<Recording>();next->open(file,width,height,fps);Recorder=std::move(next);Error.clear();return true;
+    }catch(const std::exception &e){Error=e.what();return false;}
+}
+extern "C" bool Record_Frame(const Video_Frame *frame){
+    try{if(!Recorder||!frame)throw std::runtime_error("No recording/frame");Recorder->submit(*frame);Error.clear();return true;}
+    catch(const std::exception &e){if(Recorder)Recorder->failed=true;Error=e.what();return false;}
+}
+extern "C" bool Record_Stop(){
+    if(!Recorder){Error="No recording active";return false;}
+    auto done=std::move(Recorder);try{done->finish();Error.clear();return true;}catch(const std::exception &e){Error=e.what();return false;}
+}
+extern "C" double Record_Time(){return Recorder?double(Recorder->count)*av_q2d(Recorder->codec->time_base):0;}
