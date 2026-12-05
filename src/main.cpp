@@ -1,4 +1,4 @@
-#include "../../src/Video_Plugin_API.h"
+#include "../../../../Modules/Appeal_Module_Video/src/Video_Plugin_API.h"
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>

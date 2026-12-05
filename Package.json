@@ -1,0 +1,7 @@
+{
+  "schema": "appeal.package.v1",
+  "id": "Appeal_FFmpeg_Video",
+  "type": "Plugin",
+  "module": "Video",
+  "version": "1.0.0-beta.1"
+}
